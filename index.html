@@ -1861,7 +1861,7 @@ function resolveAssets(text) {
   for (const [name, url] of Object.entries(WEB_ASSETS)) text = text.replace(new RegExp("(?<![\\w/.\\-])(?:\\./)?" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\w.])", "gi"), url);
   return text;
 }
-const HARNESS = `<script>(function(){var A=window.__cq={alerts:[],errors:[],loaded:false,show:%SHOW%,rep:%REP%};
+const HARNESS = `<script>(function(){document.addEventListener("contextmenu",function(e){e.preventDefault()},true);var A=window.__cq={alerts:[],errors:[],loaded:false,show:%SHOW%,rep:%REP%};
 window.alert=function(m){m=String(m);A.alerts.push(m);try{parent.__cqEvent&&A.rep&&parent.__cqEvent("alert",m);}catch(e){}
 if(A.show===true||(A.show===2&&A.loaded)){var d=document.createElement("cq-alert");d.setAttribute("style","all:initial!important;display:block!important;position:fixed!important;left:50%!important;top:12px!important;transform:translateX(-50%)!important;z-index:2147483647!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:none!important");var r=d.attachShadow({mode:"open"});r.innerHTML='<style>.b{background:#fff;color:#202124;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.35);padding:14px 16px 12px;width:300px;font:14px Arial,sans-serif;text-align:left}.t{font-weight:bold;margin-bottom:8px}.m{white-space:pre-wrap;word-break:break-word}.r{text-align:right;margin-top:12px}button{background:#0b57d0;color:#fff;border:0;border-radius:14px;padding:5px 16px;font:13px Arial,sans-serif;cursor:pointer}</style><div class="b"><div class="t">This page says</div><div class="m"></div><div class="r"><button>OK</button></div></div>';r.querySelector(".m").textContent=m;r.querySelector("button").onclick=function(){d.remove()};(document.body||document.documentElement).appendChild(d);}};
 window.addEventListener("error",function(e){var t="Uncaught "+(e.error&&e.error.name?e.error.name+": "+e.error.message:e.message.replace(/^Uncaught /,""));A.errors.push(t);try{parent.__cqEvent&&A.rep&&parent.__cqEvent("error",t);}catch(x){}});
@@ -3153,7 +3153,8 @@ document.addEventListener("paste", (e) => {
   e.preventDefault(); e.stopPropagation(); toast("Pasting text from outside the exam isn't allowed. Your teacher can see this.");
   logEv("paste", `tried to paste ${txt.length} characters from outside the exam: "${txt.slice(0, 60)}${txt.length > 60 ? "…" : ""}"`);
 }, true);
-document.addEventListener("contextmenu", (e) => { if (watching() && !e.target.closest(".lab")) e.preventDefault(); });
+// no browser right-click menu anywhere during the exam (it offers "Search with Google Lens" / AI helpers). The labs' own menus still work.
+document.addEventListener("contextmenu", (e) => { if (watching()) e.preventDefault(); }, true);
 document.addEventListener("keydown", (e) => { if (!watching()) return; const k = e.key.toLowerCase(); if (k === "f12" || (e.ctrlKey && e.shiftKey && (k === "i" || k === "j" || k === "c")) || (e.ctrlKey && (k === "u" || k === "p" || k === "s"))) e.preventDefault(); }, true);
 window.addEventListener("beforeunload", (e) => { if (watching()) { e.preventDefault(); e.returnValue = ""; } });
 document.addEventListener("keydown", (e) => { if (watching() && (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r"))) e.preventDefault(); }, true);   // no accidental reloads
