@@ -227,7 +227,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--acc)}
       <div class="live"><div id="hGrid"></div><div class="feed"><h3>Activity log</h3><div id="hFeed"></div></div></div>
     </div>
     <div id="pMark" class="hidden">
-      <div class="ctl"><button class="btn" id="mAuto">⚙ Auto-mark</button><button class="btn ghost" id="mAi">🤖 AI suggest</button><button class="btn ghost" id="mRel"></button><button class="btn ghost" id="mCsv">⬇ Results (Excel / CSV)</button><button class="btn ghost" id="mBackup">⬇ Full backup</button><span style="flex:1"></span><button class="btn small ghost danger" id="mDelete">Delete this exam's data</button></div>
+      <div class="ctl"><button class="btn" id="mAuto">⚙ Auto-mark</button><button class="btn ghost" id="mAi">🤖 AI suggest</button><button class="btn ghost" id="mRel"></button><button class="btn ghost" id="mCsv">⬇ Results (Excel / CSV)</button><button class="btn ghost" id="mBackup">⬇ Full backup</button><button class="btn ghost" id="mFile" title="Mark this exam again with a newer version of its exam file">🔄 Use an updated exam file</button><span style="flex:1"></span><button class="btn small ghost danger" id="mDelete">Delete this exam's data</button></div>
       <p id="mNote" class="soft"></p>
       <div class="mview"><button id="vMarks" class="on">✔ Marks (raw score)</button><button id="vRub">📊 Rubric score</button></div>
       <div id="pMarks">
@@ -3646,15 +3646,34 @@ $("mAuto").onclick = async () => {
       const k = H.exam.key[q.id], old = H.marks[uid] && H.marks[uid][q.id];
       if (old && old.m) { done++; continue; }                     // the teacher already marked this one by hand
       const r = await markOne(k, (H.ans[uid] || {})[q.id]);
-      const tt = r.tt || [], t = (old && old.t) || {}, allT = tt.every((_, i) => t["i" + i] != null);
+      const tt = r.tt || [], t = { ...((old && old.t) || {}) }, ai = aiOf(old);
+      if (old && old.tt) { const ot = JSON.parse(old.tt); tt.forEach((x, i) => { if (ot[i] && String(ot[i][2]) !== String(x[2])) { delete t["i" + i]; delete ai["i" + i]; } }); }   // the text you marked changed (e.g. a newer exam file finds it now): mark it again
+      const allT = tt.every((_, i) => t["i" + i] != null);
       const p = r.manual ? null : tt.length ? (allT ? Math.round((r.p + tt.reduce((s, _, i) => s + +t["i" + i], 0)) * 100) / 100 : null) : r.p;
-      patch[q.id] = { p, a: r.p == null ? null : r.p, ...(r.manual ? { need: true } : {}), ...(r.blank ? { b: 1 } : {}), ...(r.d ? { d: JSON.stringify(r.d) } : {}), ...(tt.length ? { tt: JSON.stringify(tt), t } : {}), ...(r.warn && r.warn.length ? { w: JSON.stringify(r.warn) } : {}) };
+      patch[q.id] = { p, a: r.p == null ? null : r.p, ...(r.manual ? { need: true } : {}), ...(r.blank ? { b: 1 } : {}), ...(r.d ? { d: JSON.stringify(r.d) } : {}), ...(tt.length ? { tt: JSON.stringify(tt), t } : {}), ...(r.warn && r.warn.length ? { w: JSON.stringify(r.warn) } : {}), ...(Object.keys(ai).length ? { ai: JSON.stringify(ai) } : {}) };
       done++; b.textContent = `Marking… ${Math.round((done / total) * 100)}%`;
     }
     if (Object.keys(patch).length) await XDB.update(`${H.base}/mk/${uid}`, patch);
   }
   b.disabled = false; b.textContent = "⚙ Auto-mark everything again"; toast("Auto-marking done. Purple cells need you.");
 };
+// ---------------------------------------------------------------- mark an exam again with an updated file (better checks)
+// Only the marking changes: the students' questions stay as they were. The new file must have the same questions.
+$("mFile").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = ".js,.txt"; i.onchange = () => { const f = i.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => swapExamFile(String(rd.result), f.name); rd.readAsText(f); }; i.click(); };
+async function swapExamFile(src, name) {
+  let ex; try { ex = loadExamSource(src); } catch (e) { await modal(`<h3>This file couldn't be read</h3><p>${xesc(e.message)}</p>`, [{ t: "OK", v: true }]); return; }
+  if (ex.errs.length) { await modal(`<h3>This file has problems</h3><p>${ex.errs.map(xesc).join("<br>")}</p>`, [{ t: "OK", v: true }]); return; }
+  const sig = (e) => e.pub.qs.filter((q) => q.type !== "info").map((q) => `${q.id}:${q.type}`).join(",");
+  if (sig(ex) === sig(H.exam) && ex.pub.title !== H.exam.pub.title && !(await modal(`<h3>Is this the same exam?</h3><p>This exam is <b>${xesc(H.exam.pub.title)}</b>, but the file is <b>${xesc(ex.pub.title)}</b>.</p><p>Only use it if it really is an updated version of this exam.</p>`, [{ t: "Cancel", v: false, cls: "ghost" }, { t: "It's the same exam", v: true, cls: "ghost danger" }]))) return;
+  if (sig(ex) !== sig(H.exam)) { await modal(`<h3>That's a different exam</h3><p><b>${xesc(name)}</b> doesn't have the same questions as this exam, so it can't be used to mark it.</p>`, [{ t: "OK", v: true }]); return; }
+  const ok = await modal(`<h3>Mark this exam with the updated file?</h3><p><b>${xesc(name)}</b><br><span class="soft">${xesc(ex.pub.title)}</span></p>
+    <p>The questions are the same, so everyone's answers can be marked again with this file's checks. Students see no change.</p>
+    <ul class="small"><li>Then press <b>⚙ Auto-mark everything again</b>.</li><li>Your own marks are kept, except where the new file reads a student's text differently (e.g. paragraphs it couldn't find before): those turn purple again for you or 🤖 AI suggest.</li><li>Totals you changed by hand aren't touched.</li><li>If you already released results, press <b>Hide results</b> and then <b>Release</b> again to send the new marks.</li></ul>
+    ${ex.total !== H.exam.total ? `<p class="warn">The total changes from ${H.exam.total} to ${ex.total}.</p>` : ""}`, [{ t: "Cancel", v: false, cls: "ghost" }, { t: "Use this file", v: true }]);
+  if (!ok) return;
+  await XDB.set(`${H.base}/key`, src); H.exam = ex; H.src = src;
+  toast("Updated. Now press ⚙ Auto-mark everything again.", 6000); paintMarkView();
+}
 let markT = 0; function paintMarksSoon() { clearTimeout(markT); markT = setTimeout(paintMarks, 300); }
 // a question's marks: p = final (null while the teacher still has items to mark); a = the computer's part
 const markOf = (x) => (!x ? 0 : x.p != null ? +x.p : +(x.a || 0));
